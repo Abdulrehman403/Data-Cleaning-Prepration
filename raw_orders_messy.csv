@@ -1,0 +1,117 @@
+# Project 1 — Data Cleaning & Preparation
+
+**DecodeLabs Industrial Training Kit · Data Analytics Track · Batch 2026**
+
+Turning a raw, messy dataset of 1,240 e-commerce order records into a production-ready "gold standard" table. Missing values handled, duplicates eliminated, formats standardised — with a documented change log so anyone can see exactly what was changed and why.
+
+---
+
+## Read it in the notebook
+
+📓 **[`notebooks/data_cleaning.ipynb`](notebooks/data_cleaning.ipynb)** — the full before-and-after, with the messy input, each cleaning step, and the verified clean output shown inline. Committed pre-executed so it renders on GitHub without running anything.
+
+---
+
+## Objective
+
+The brief breaks data cleaning into three phases, and this project follows them in order:
+
+1. **Strategic Imputation** — handle gaps without deleting rows (median for numbers, mode for categories)
+2. **The Integrity Audit** — one truth, one record: remove duplicate orders
+3. **Speak One Language** — standardise dates to ISO 8601, fix text casing and whitespace, enforce numeric precision
+
+The finish line is the brief's verification gate: **zero duplicate IDs, zero badly-formatted dates, zero stray nulls.**
+
+---
+
+## About the dataset
+
+The source workbook (`Dataset_for_Data_Analytics.xlsx`, 1,200 clean orders) arrived already clean — which leaves nothing to clean. So this project first **manufactures controlled, documented mess** and then removes it. That is a legitimate and common way to demonstrate cleaning skill: you can only prove you can clean data if you start from dirty data, and injecting known dirt means the result can be graded against a known truth.
+
+`scripts/make_raw_dataset.py` (seeded, fully reproducible) takes the clean data and injects:
+
+| Mess type | What was done | Rows affected |
+|---|---|---|
+| Missing values | Nulls punched into Quantity, UnitPrice, ShippingAddress, PaymentMethod | ~5% each |
+| Mixed date formats | 33% of dates rewritten as `dd/mm/yyyy` or `mm-dd-yyyy` | ~400 |
+| Messy text | Product & OrderStatus scrambled into UPPER, lower, Title, and padded-with-spaces | most rows |
+| Numeric noise | Sub-cent floating tails added to TotalPrice | all rows |
+| Duplicate rows | 40 real orders copied verbatim and appended | 40 |
+
+The result — `data/raw_orders_messy.csv`, 1,240 rows with 529 missing cells and 40 duplicates — is the actual input to the cleaning pipeline.
+
+---
+
+## Repository structure
+
+```
+data-cleaning-preparation/
+├── README.md
+├── requirements.txt
+├── data/
+│   ├── Dataset_for_Data_Analytics.xlsx   # original clean source
+│   ├── raw_orders_messy.csv              # messy input (generated)
+│   └── orders_cleaned.csv                # gold-standard output (generated)
+├── notebooks/
+│   └── data_cleaning.ipynb               # before/after walkthrough, renders on GitHub
+├── scripts/
+│   ├── make_raw_dataset.py               # injects the controlled mess
+│   └── clean_data.py                     # the 3-phase cleaning pipeline
+└── outputs/
+    ├── change_log.csv                    # every fix, with a change ID
+    └── cleaning_report.md                # before/after summary + method notes
+```
+
+---
+
+## How to run it
+
+```bash
+pip install -r requirements.txt
+
+python scripts/make_raw_dataset.py   # creates data/raw_orders_messy.csv
+python scripts/clean_data.py         # cleans it, writes outputs/ and the clean CSV
+```
+
+Both finish in a second or two and print their progress.
+
+---
+
+## What the cleaning did
+
+| Metric | Raw | Cleaned |
+|---|---|---|
+| Rows | 1,240 | 1,200 |
+| Duplicate rows | 40 | 0 |
+| Missing cells | 529 | 0 |
+| Date format | 3 different formats | ISO 8601 only |
+| Product spellings | up to 5 per value | 1 per value |
+
+The nine changes, in the order applied:
+
+| Change ID | What | Why |
+|---|---|---|
+| CR001 | Removed 40 duplicate rows | Duplicate order IDs inflate transaction counts |
+| CR002 | Trimmed whitespace, fixed casing | `LAPTOP`, `laptop`, ` Laptop ` were three buckets |
+| CR003 | Dates → ISO 8601 | Mixed formats can't be sorted or compared |
+| CR004 | Restored numeric types | Enables arithmetic and validation |
+| CR005 | Median-imputed 120 numeric gaps | Median is robust to outliers; keeps the rows |
+| CR006 | 48 blank addresses → "Unknown" | Gap made explicit, row preserved |
+| CR007 | 36 blank payments → mode | Preserves the distribution |
+| CR008 | 309 blank coupons → "NONE" | A missing coupon is real info, not an error |
+| CR009 | Recomputed TotalPrice | It's derived; recalculating is the honest fix |
+
+---
+
+## Key decisions worth defending
+
+- **Duplicates removed *before* imputation**, so no effort is wasted filling gaps in rows about to be deleted.
+- **Median, not mean, for numeric gaps.** The brief itself warns that the mean is dragged around by outliers.
+- **Coupon blanks became a label, not a guess.** Imputing a fake coupon code would invent data. A missing coupon means the customer paid full price — that is information, and it's preserved as `NONE`.
+- **TotalPrice was recomputed, not imputed.** It's a derived column (`Quantity × UnitPrice`); the correct fix for a derived column is to recalculate it from its inputs, not to fill it with a median.
+
+---
+
+## Tech stack
+
+Python 3.10+ · pandas · numpy · openpyxl
